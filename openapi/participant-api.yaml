@@ -2116,7 +2116,7 @@ paths:
           application/json:
             schema:
               type: object
-              required: [id]
+              required: [id, alias]
               properties:
                 id:
                   type: string
