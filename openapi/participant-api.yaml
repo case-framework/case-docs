@@ -90,6 +90,7 @@ paths:
                   format: email
                 password:
                   type: string
+                  description: 12 to 512 UTF-16 code units.
                 instanceId:
                   type: string
                 infoCheck:
@@ -558,6 +559,7 @@ paths:
                   type: string
                 newPassword:
                   type: string
+                  description: 12 to 512 UTF-16 code units.
               required:
               - token
               - newPassword
@@ -1986,8 +1988,13 @@ paths:
                 properties:
                   user:
                     "$ref": "#/components/schemas/User"
+                  maxProfiles:
+                    type: integer
+                    minimum: 1
+                    description: Account limit including the main profile (max_profiles_per_user, default 10).
                 required:
                 - user
+                - maxProfiles
         '400':
           "$ref": "#/components/responses/Error400"
         '401':
@@ -2065,7 +2072,17 @@ paths:
         content:
           application/json:
             schema:
-              "$ref": "#/components/schemas/Profile"
+              type: object
+              required: [alias, consentConfirmedAt]
+              properties:
+                alias:
+                  type: string
+                  description: Nonblank, up to 20 UTF-16 code units.
+                avatarID:
+                  type: string
+                consentConfirmedAt:
+                  type: integer
+                  minimum: 1
       responses:
         '200':
           description: >-
@@ -2098,7 +2115,19 @@ paths:
         content:
           application/json:
             schema:
-              "$ref": "#/components/schemas/Profile"
+              type: object
+              required: [id]
+              properties:
+                id:
+                  type: string
+                  description: Existing profile ID.
+                alias:
+                  type: string
+                  description: New aliases must be nonblank and at most 20 UTF-16 code units. An unchanged legacy alias is accepted.
+                avatarID:
+                  type: string
+                consentConfirmedAt:
+                  type: integer
       responses:
         '200':
           description: Profile updated
@@ -2170,6 +2199,7 @@ paths:
                   type: string
                 newPassword:
                   type: string
+                  description: 12 to 512 UTF-16 code units.
               required:
               - oldPassword
               - newPassword
