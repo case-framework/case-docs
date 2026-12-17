@@ -3,8 +3,11 @@ openapi: 3.1.0
 info:
   title: Participant API
   version: 1.0.0
-  description: Endpoints for participant authentication, user management, and study
-    interactions.
+  description: >-
+    Endpoints for participant authentication, user management, and study interactions.
+    Depending on deployment configuration, routes may additionally require a recent
+    email or SMS OTP verified through /v1/auth/otp/verify. Missing or expired OTP
+    verification returns 401 with an error message (missing OTP or invalid OTP).
 paths:
   "/":
     get:
@@ -47,7 +50,7 @@ paths:
               - email
               - password
               - instanceId
-              additionalProperties: false
+              additionalProperties: true
       responses:
         '200':
           description: Access and refresh tokens with user
@@ -87,6 +90,7 @@ paths:
                   format: email
                 password:
                   type: string
+                  description: 12 to 512 UTF-16 code units.
                 instanceId:
                   type: string
                 infoCheck:
@@ -94,7 +98,7 @@ paths:
                 preferredLanguage:
                   type: string
                 withAttributes:
-                  type: object
+                  type: [object, "null"]
                   properties:
                     type:
                       type: string
@@ -105,7 +109,7 @@ paths:
               - email
               - password
               - instanceId
-              additionalProperties: false
+              additionalProperties: true
       responses:
         '200':
           description: Access and refresh tokens with user
@@ -150,7 +154,7 @@ paths:
                   type: string
               required:
               - tempToken
-              additionalProperties: false
+              additionalProperties: true
               description: Provide either accessToken or password along with tempToken.
       responses:
         '200':
@@ -193,7 +197,7 @@ paths:
               required:
               - instanceId
               - tempToken
-              additionalProperties: false
+              additionalProperties: true
       responses:
         '200':
           description: Info returned
@@ -234,7 +238,7 @@ paths:
                   type: string
               required:
               - refreshToken
-              additionalProperties: false
+              additionalProperties: true
       responses:
         '200':
           description: Access and refresh tokens with user
@@ -264,6 +268,16 @@ paths:
       security:
       - BearerAuth: []
       operationId: validateToken
+      description: >-
+        The backend requires a nonempty request payload even for this GET operation.
+        A body such as {} is sufficient; its contents are not interpreted.
+        A request with Content-Length 0 returns 400 with error payload missing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {}
+            example: {}
       responses:
         '200':
           description: Token valid
@@ -273,9 +287,7 @@ paths:
                 type: object
                 properties:
                   tokenInfos:
-                    type: object
-                    description: Decoded participant user JWT claims
-                    additionalProperties: true
+                    "$ref": "#/components/schemas/ParticipantUserClaims"
                 required:
                 - tokenInfos
         '400':
@@ -442,7 +454,7 @@ paths:
                   type: string
               required:
               - code
-              additionalProperties: false
+              additionalProperties: true
       responses:
         '200':
           description: Access and refresh tokens with user
@@ -485,7 +497,7 @@ paths:
               required:
               - email
               - instanceID
-              additionalProperties: false
+              additionalProperties: true
       responses:
         '200':
           "$ref": "#/components/responses/MessageOk"
@@ -547,10 +559,11 @@ paths:
                   type: string
                 newPassword:
                   type: string
+                  description: 12 to 512 UTF-16 code units.
               required:
               - token
               - newPassword
-              additionalProperties: false
+              additionalProperties: true
       responses:
         '200':
           "$ref": "#/components/responses/MessageOk"
@@ -586,23 +599,7 @@ paths:
                   studies:
                     type: array
                     items:
-                      type: object
-                      properties:
-                        key:
-                          type: string
-                        status:
-                          type: string
-                        props:
-                          type: object
-                          additionalProperties: true
-                        stats:
-                          type: object
-                          additionalProperties: true
-                      required:
-                      - key
-                      - status
-                      - props
-                      - stats
+                      "$ref": "#/components/schemas/StudyInfo"
                 required:
                 - studies
         '401':
@@ -635,23 +632,7 @@ paths:
                 type: object
                 properties:
                   study:
-                    type: object
-                    properties:
-                      key:
-                        type: string
-                      status:
-                        type: string
-                      props:
-                        type: object
-                        additionalProperties: true
-                      stats:
-                        type: object
-                        additionalProperties: true
-                    required:
-                    - key
-                    - status
-                    - props
-                    - stats
+                    "$ref": "#/components/schemas/StudyInfo"
         '400':
           "$ref": "#/components/responses/Error400"
         '401':
@@ -968,9 +949,7 @@ paths:
                 profileID:
                   type: string
                 response:
-                  type: object
-                  description: SurveyResponse
-                  additionalProperties: true
+                  "$ref": "#/components/schemas/SurveyResponse"
               required:
               - profileID
               - response
@@ -1121,7 +1100,7 @@ paths:
               - virtualParticipantID
               - linkingCodeKey
               - linkingCodeValue
-              additionalProperties: false
+              additionalProperties: true
       responses:
         '200':
           description: Assigned surveys of merged participant returned
@@ -1316,13 +1295,14 @@ paths:
           type: string
       - name: pid
         in: query
-        required: false
-        description: Profile ID
+        required: true
+        description: ID of a profile belonging to the authenticated user.
         schema:
           type: string
       - name: surveyKey
         in: query
         required: false
+        description: Survey key to filter responses. If omitted, the backend filters on an empty survey key; it does not return responses across all surveys.
         schema:
           type: string
       - name: page
@@ -1341,18 +1321,20 @@ paths:
           default: 10
       - name: filter
         in: query
-        description: bson.M object to filter responses
-        schema:
-          type: object
-          additionalProperties:
-            type: object
+        description: JSON-encoded object to filter responses; URL-encode the query value.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
       - name: sort
         in: query
-        description: bson.M object to sort responses
-        schema:
-          type: object
-          additionalProperties:
-            type: object
+        description: JSON-encoded object to sort responses; URL-encode the query value.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
       - name: shortKeys
         in: query
         description: whether to return short keys for responses
@@ -1367,14 +1349,10 @@ paths:
           default: "-"
       - name: format
         in: query
-        description: format for survey responses
+        description: Parsed but ignored by this endpoint; responses are always flattened JSON objects.
         schema:
           type: string
           default: wide
-          enum:
-          - wide
-          - long
-          - json
       - name: extraContextColumns
         in: query
         description: comma-separated list of extra context columns to include in the
@@ -1392,10 +1370,9 @@ paths:
                   responses:
                     type: array
                     items:
-                      type: object
-                      description: Responses
-                      additionalProperties:
-                        type: object
+                      anyOf:
+                      - "$ref": "#/components/schemas/FlattenedSurveyResponse"
+                      - type: "null"
                   pagination:
                     "$ref": "#/components/schemas/PaginationInfos"
                 required:
@@ -1444,9 +1421,7 @@ paths:
                   confidentialResponse:
                     type: array
                     items:
-                      type: object
-                      description: Confidential survey response export entry
-                      additionalProperties: true
+                      "$ref": "#/components/schemas/ConfidentialResponsesExportEntry"
                 required:
                 - confidentialResponse
         '400':
@@ -1478,7 +1453,7 @@ paths:
       - name: limit
         in: query
         required: false
-        description: Maximum number of submissions per page
+        description: Maximum number of submissions fetched per profile; this endpoint does not paginate the combined result.
         schema:
           type: integer
           default: 100
@@ -1537,11 +1512,12 @@ paths:
           default: 10
       - name: filter
         in: query
-        description: bson.M object to filter reports
-        schema:
-          type: object
-          additionalProperties:
-            type: object
+        description: JSON-encoded object to filter reports; URL-encode the query value.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
       responses:
         '200':
           description: Reports returned
@@ -1705,8 +1681,7 @@ paths:
                 pid:
                   type: string
                 response:
-                  type: object
-                  additionalProperties: true
+                  "$ref": "#/components/schemas/SurveyResponse"
               required:
               - instanceId
               - studyKey
@@ -1805,8 +1780,7 @@ paths:
                 file:
                   type: string
                   format: binary
-                  description: File to upload. Only 'image/jpeg' and 'image/png' are
-                    allowed.
+                  description: File to upload. Only 'image/jpeg' and 'image/png' are allowed. Maximum size is 20 MiB (20971520 bytes).
               required:
               - profileID
               - file
@@ -1818,18 +1792,24 @@ paths:
               schema:
                 type: object
                 properties:
-                  id:
-                    type: string
-                    description: object ID of the uploaded file
-                  path:
-                    type: string
-                  status:
-                    type: string
-                    const: ready
+                  fileInfo:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                        description: Object ID of the uploaded file
+                      path:
+                        type: string
+                      status:
+                        type: string
+                        const: ready
+                    required:
+                    - id
+                    - path
+                    - status
+                    additionalProperties: false
                 required:
-                - id
-                - path
-                - status
+                - fileInfo
                 additionalProperties: false
         '400':
           "$ref": "#/components/responses/Error400"
@@ -1923,8 +1903,22 @@ paths:
           type: string
       responses:
         '200':
-          description: File
+          description: File returned as an attachment with its content type.
+          headers:
+            Content-Disposition:
+              description: Attachment disposition including the filename.
+              schema:
+                type: string
+              example: attachment; filename=example.png
           content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
             application/octet-stream:
               schema:
                 type: string
@@ -1994,8 +1988,13 @@ paths:
                 properties:
                   user:
                     "$ref": "#/components/schemas/User"
+                  maxProfiles:
+                    type: integer
+                    minimum: 1
+                    description: Account limit including the main profile (max_profiles_per_user, default 10).
                 required:
                 - user
+                - maxProfiles
         '400':
           "$ref": "#/components/responses/Error400"
         '401':
@@ -2010,15 +2009,17 @@ paths:
       - BearerAuth: []
       operationId: deleteUser
       requestBody:
-        required: false
+        description: A JSON body is required; an empty object is sufficient when no exit survey response is supplied.
+        required: true
         content:
           application/json:
             schema:
               type: object
               properties:
                 exitSurveyResponse:
-                  type: object
-                  additionalProperties: true
+                  anyOf:
+                  - "$ref": "#/components/schemas/SurveyResponse"
+                  - type: "null"
       responses:
         '200':
           "$ref": "#/components/responses/MessageOk"
@@ -2048,7 +2049,7 @@ paths:
                   description: language code, e.g., en, de-DE
               required:
               - newLocale
-              additionalProperties: false
+              additionalProperties: true
       responses:
         '200':
           "$ref": "#/components/responses/MessageOk"
@@ -2072,14 +2073,21 @@ paths:
           application/json:
             schema:
               type: object
+              required: [alias, consentConfirmedAt]
               properties:
-                profile:
-                  "$ref": "#/components/schemas/Profile"
-              required:
-              - profile
+                alias:
+                  type: string
+                  description: Nonblank, up to 20 UTF-16 code units.
+                avatarID:
+                  type: string
+                consentConfirmedAt:
+                  type: integer
+                  minimum: 1
       responses:
         '200':
-          description: Profile added
+          description: >-
+            Profile added. The returned profile has mainProfile set to false and
+            consentConfirmedAt set to the current server time in Unix seconds.
           content:
             application/json:
               schema:
@@ -2108,11 +2116,18 @@ paths:
           application/json:
             schema:
               type: object
+              required: [id, alias]
               properties:
-                profile:
-                  "$ref": "#/components/schemas/Profile"
-              required:
-              - profile
+                id:
+                  type: string
+                  description: Existing profile ID.
+                alias:
+                  type: string
+                  description: New aliases must be nonblank and at most 20 UTF-16 code units. An unchanged legacy alias is accepted.
+                avatarID:
+                  type: string
+                consentConfirmedAt:
+                  type: integer
       responses:
         '200':
           description: Profile updated
@@ -2129,6 +2144,8 @@ paths:
           "$ref": "#/components/responses/Error400"
         '401':
           "$ref": "#/components/responses/Error401"
+        '404':
+          "$ref": "#/components/responses/Error404"
         '500':
           "$ref": "#/components/responses/Error500"
   "/v1/user/profiles/remove":
@@ -2149,8 +2166,9 @@ paths:
                 profileId:
                   type: string
                 exitSurveyResponse:
-                  type: object
-                  additionalProperties: true
+                  anyOf:
+                  - "$ref": "#/components/schemas/SurveyResponse"
+                  - type: "null"
               required:
               - profileId
       responses:
@@ -2181,6 +2199,7 @@ paths:
                   type: string
                 newPassword:
                   type: string
+                  description: 12 to 512 UTF-16 code units.
               required:
               - oldPassword
               - newPassword
@@ -2326,7 +2345,6 @@ paths:
                   additionalProperties: true
               required:
               - type
-              - attributes
       responses:
         '200':
           "$ref": "#/components/responses/MessageOk"
@@ -2377,11 +2395,12 @@ paths:
               properties:
                 subscribedToNewsletter:
                   type: boolean
+                  default: false
+                  description: Sets the newsletter subscription; omission sets it to false.
                 toggleWeeklySubscription:
                   type: boolean
-              required:
-              - subscribedToNewsletter
-              - toggleWeeklySubscription
+                  default: false
+                  description: Toggles the current weekly subscription when true; otherwise leaves it unchanged.
       responses:
         '200':
           "$ref": "#/components/responses/MessageOk"
@@ -2518,7 +2537,8 @@ components:
         selectedProfile:
           type: string
         lastOTP:
-          type: object
+          description: OTP verification timestamps by type; null when the renewed token has no OTP history.
+          type: [object, "null"]
           additionalProperties:
             type: integer
       required:
@@ -2529,44 +2549,48 @@ components:
       - lastOTP
       additionalProperties: false
     AssignedSurvey:
-      type: object
-      description: Assigned survey object
-      additionalProperties: true
+      type: "object"
+      properties:
+        studyKey:
+          type: "string"
+        surveyKey:
+          type: "string"
+        validFrom:
+          type: "integer"
+        validUntil:
+          type: "integer"
+        category:
+          type: "string"
+        profileID:
+          type: "string"
     AssignedSurveysWithInfos:
-      type: object
-      description: Assigned surveys object with survey infos
+      type: "object"
       properties:
         surveys:
-          type: array
+          type: ["array","null"]
           items:
-            type: object
-            additionalProperties: true
+            "$ref": "#/components/schemas/AssignedSurvey"
         surveyInfos:
-          type: array
+          type: ["array","null"]
           items:
-            type: object
-            additionalProperties: true
-      required:
-      - surveys
-      - surveyInfos
-      additionalProperties: false
+            anyOf:
+            - {"$ref":"#/components/schemas/SurveyInfo"}
+            - {"type":"null"}
     AssignedSurveyWithContext:
-      type: object
-      description: Assigned survey object with optional context and prefill survey
-        response
+      type: "object"
       properties:
         survey:
-          type: object
-          additionalProperties: true
+          anyOf:
+          - {"$ref":"#/components/schemas/Survey"}
+          - {"type":"null"}
         context:
-          type: object
-          additionalProperties: true
+          anyOf:
+          - {"$ref":"#/components/schemas/SurveyContext"}
+          - {"type":"null"}
         prefill:
-          type: object
-          additionalProperties: true
-      required:
-      - survey
-      additionalProperties: false
+          anyOf:
+          - {"$ref":"#/components/schemas/SurveyResponse"}
+          - {"type":"null"}
     FileInfo:
       type: object
       properties:
@@ -2617,9 +2641,18 @@ components:
           type: integer
       additionalProperties: false
     SubmissionHistory:
-      type: object
-      description: Submission history
-      additionalProperties: true
+      type: "object"
+      properties:
+        submissions:
+          type: ["array","null"]
+          items:
+            "$ref": "#/components/schemas/SubmissionEntry"
+        surveyInfos:
+          type: ["array","null"]
+          items:
+            anyOf:
+            - {"$ref":"#/components/schemas/SurveyInfo"}
+            - {"type":"null"}
     Report:
       type: object
       description: Report object
@@ -2664,22 +2697,205 @@ components:
       - timestamp
       additionalProperties: false
     Participant:
-      type: object
-      description: Participant defines the datamodel for current state of the participant
-        in a study as stored in the database
-      additionalProperties: true
+      type: "object"
+      properties:
+        id:
+          type: "string"
+        participantId:
+          type: "string"
+        currentStudySession:
+          type: "string"
+        modifiedAt:
+          type: "integer"
+        enteredAt:
+          type: "integer"
+        studyStatus:
+          type: "string"
+        flags:
+          type: ["object","null"]
+          additionalProperties:
+            type: "string"
+        linkingCodes:
+          type: ["object","null"]
+          additionalProperties:
+            type: "string"
+          description: "Linking codes by key. The participant-state endpoint clears this field and returns null."
+        assignedSurveys:
+          type: ["array","null"]
+          items:
+            "$ref": "#/components/schemas/AssignedSurvey"
+        lastSubmissions:
+          type: ["object","null"]
+          additionalProperties:
+            type: "integer"
+        messages:
+          type: ["array","null"]
+          items:
+            "$ref": "#/components/schemas/ParticipantMessage"
+        hashedAccountID:
+          description: >-
+            Study-specific pseudonym derived from the stable user document ID when
+            account tracking is enabled. Newly created tracked participants use the
+            user ID instead of the login email; existing email-derived values are
+            replaced when the account-info migration runs.
+          anyOf:
+          - {"type":"string"}
+          - {"type":"null"}
+        isMainProfile:
+          anyOf:
+          - {"type":"boolean"}
+          - {"type":"null"}
     User:
-      type: object
-      description: User object
-      additionalProperties: true
+      type: "object"
+      properties:
+        id:
+          type: "string"
+        account:
+          "$ref": "#/components/schemas/Account"
+        timestamps:
+          "$ref": "#/components/schemas/Timestamps"
+        profiles:
+          type: ["array","null"]
+          items:
+            "$ref": "#/components/schemas/Profile"
+        contactPreferences:
+          "$ref": "#/components/schemas/ContactPreferences"
+        contactInfos:
+          type: ["array","null"]
+          items:
+            "$ref": "#/components/schemas/ContactInfo"
     Profile:
       type: object
       description: User profile object
+      properties:
+        id:
+          type: string
+          description: MongoDB ObjectID as a hex string. Generated on creation; identifies the existing profile on update.
+        alias:
+          type: string
+          description: >-
+            Automatically generated email-derived aliases mask both the local
+            part and domain, for example a****@e****. Existing aliases are retained
+            until changed; an email change updates recognized generated aliases.
+        consentConfirmedAt:
+          type: integer
+          format: int64
+        createdAt:
+          type: integer
+          format: int64
+          description: Unix timestamp in seconds; generated on creation. Profile updates preserve the stored value.
+        avatarID:
+          type: string
+        mainProfile:
+          type: boolean
+          description: Whether this is the main profile. Updates preserve the existing value. Creating an additional profile always sets false.
+      additionalProperties: true
+    SurveyResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          description: MongoDB ObjectID as a hex string.
+        key:
+          type: string
+        participantId:
+          type: string
+        versionId:
+          type: string
+        openedAt:
+          type: integer
+          format: int64
+        submittedAt:
+          type: integer
+          format: int64
+        arrivedAt:
+          type: integer
+          format: int64
+        responses:
+          type: [array, "null"]
+          items:
+            "$ref": "#/components/schemas/SurveyItemResponse"
+        context:
+          type: [object, "null"]
+          additionalProperties:
+            type: string
+      additionalProperties: true
+    SurveyItemResponse:
+      type: object
+      properties:
+        key:
+          type: string
+        meta:
+          "$ref": "#/components/schemas/ResponseMeta"
+        items:
+          type: [array, "null"]
+          items:
+            "$ref": "#/components/schemas/SurveyItemResponse"
+        response:
+          anyOf:
+          - "$ref": "#/components/schemas/ResponseItem"
+          - type: "null"
+        confidentialMode:
+          type: string
+        mapToKey:
+          type: string
+          description: Target key used for confidential responses.
+      additionalProperties: true
+    ResponseMeta:
+      type: object
+      properties:
+        position:
+          type: integer
+          format: int32
+        localeCode:
+          type: string
+        rendered:
+          type: [array, "null"]
+          items:
+            type: integer
+            format: int64
+        displayed:
+          type: [array, "null"]
+          items:
+            type: integer
+            format: int64
+        responded:
+          type: [array, "null"]
+          items:
+            type: integer
+            format: int64
+      additionalProperties: true
+    ResponseItem:
+      type: object
+      properties:
+        key:
+          type: string
+        value:
+          type: string
+        dtype:
+          type: string
+        items:
+          type: [array, "null"]
+          items:
+            anyOf:
+            - "$ref": "#/components/schemas/ResponseItem"
+            - type: "null"
       additionalProperties: true
     UserAttributes:
-      type: object
-      description: User attributes object
-      additionalProperties: true
+      type: "object"
+      properties:
+        id:
+          type: "string"
+        userId:
+          type: "string"
+        type:
+          type: "string"
+        attributes:
+          type: ["object","null"]
+          additionalProperties: {}
+        createdAt:
+          type: "string"
+          format: "date-time"
     StudyInfo:
       type: object
       properties:
@@ -2688,16 +2904,14 @@ components:
         status:
           type: string
         props:
-          type: object
-          additionalProperties: true
+          "$ref": "#/components/schemas/StudyProps"
         stats:
-          type: object
-          additionalProperties: true
+          "$ref": "#/components/schemas/StudyStats"
         profileIds:
-          type: array
+          type: [array, "null"]
           items:
             type: string
-          description: ProfileIDs only required in study info objects related to participants
+          description: Profile IDs for participating studies; null in public study list and detail responses.
       required:
       - key
       - status
@@ -2727,7 +2941,7 @@ components:
           type: string
         value:
           description: Value of the study variable, type depends on 'type'
-          oneOf:
+          anyOf:
           - type: string
           - type: integer
           - type: number
@@ -2762,6 +2976,490 @@ components:
       - key
       - value
       - type
+    SurveyInfo:
+      type: "object"
+      properties:
+        surveyKey:
+          type: "string"
+        studyKey:
+          type: "string"
+        name:
+          type: ["array","null"]
+          items:
+            "$ref": "#/components/schemas/LocalisedObject"
+        description:
+          type: ["array","null"]
+          items:
+            "$ref": "#/components/schemas/LocalisedObject"
+        typicalDuration:
+          type: ["array","null"]
+          items:
+            "$ref": "#/components/schemas/LocalisedObject"
+        versionID:
+          type: "string"
+    LocalisedObject:
+      type: "object"
+      properties:
+        code:
+          type: "string"
+        parts:
+          type: ["array","null"]
+          items:
+            "$ref": "#/components/schemas/ExpressionArg"
+    ExpressionArg:
+      type: "object"
+      properties:
+        dtype:
+          type: "string"
+        exp:
+          anyOf:
+          - {"$ref":"#/components/schemas/Expression"}
+          - {"type":"null"}
+        str:
+          type: "string"
+        num:
+          type: "number"
+    Expression:
+      type: "object"
+      properties:
+        name:
+          type: "string"
+        returnType:
+          type: "string"
+        data:
+          type: ["array","null"]
+          items:
+            "$ref": "#/components/schemas/ExpressionArg"
+        metadata:
+          type: [object, "null"]
+          properties:
+            slotTypes:
+              type: [array, "null"]
+              items:
+                type: [string, "null"]
+    Survey:
+      type: "object"
+      properties:
+        id:
+          type: "string"
+        surveyKey:
+          type: "string"
+        props:
+          "$ref": "#/components/schemas/SurveyProps"
+        maxItemsPerPage:
+          anyOf:
+          - {"$ref":"#/components/schemas/MaxItemsPerPage"}
+          - {"type":"null"}
+        availableFor:
+          type: "string"
+        requireLoginBeforeSubmission:
+          type: "boolean"
+        published:
+          type: "integer"
+        unpublished:
+          type: "integer"
+        surveyDefinition:
+          "$ref": "#/components/schemas/SurveyItem"
+        versionId:
+          type: "string"
+        metadata:
+          type: ["object","null"]
+          additionalProperties:
+            type: "string"
+    SurveyProps:
+      type: "object"
+      properties:
+        name:
+          type: ["array","null"]
+          items:
+            "$ref": "#/components/schemas/LocalisedObject"
+        description:
+          type: ["array","null"]
+          items:
+            "$ref": "#/components/schemas/LocalisedObject"
+        typicalDuration:
+          type: ["array","null"]
+          items:
+            "$ref": "#/components/schemas/LocalisedObject"
+    MaxItemsPerPage:
+      type: "object"
+      properties:
+        large:
+          type: "integer"
+        small:
+          type: "integer"
+    SurveyItem:
+      type: "object"
+      properties:
+        id:
+          type: "string"
+        key:
+          type: "string"
+        follows:
+          type: ["array","null"]
+          items:
+            type: "string"
+        condition:
+          anyOf:
+          - {"$ref":"#/components/schemas/Expression"}
+          - {"type":"null"}
+        priority:
+          type: "number"
+        metadata:
+          type: ["object","null"]
+          additionalProperties:
+            type: "string"
+        items:
+          type: ["array","null"]
+          items:
+            "$ref": "#/components/schemas/SurveyItem"
+        selectionMethod:
+          anyOf:
+          - {"$ref":"#/components/schemas/Expression"}
+          - {"type":"null"}
+        type:
+          type: "string"
+        components:
+          anyOf:
+          - {"$ref":"#/components/schemas/ItemComponent"}
+          - {"type":"null"}
+        validations:
+          type: ["array","null"]
+          items:
+            "$ref": "#/components/schemas/Validation"
+        confidentialMode:
+          type: "string"
+        mapToKey:
+          type: "string"
+    ItemComponent:
+      type: "object"
+      properties:
+        role:
+          type: "string"
+        key:
+          type: "string"
+        content:
+          type: ["array","null"]
+          items:
+            "$ref": "#/components/schemas/LocalisedObject"
+        displayCondition:
+          anyOf:
+          - {"$ref":"#/components/schemas/Expression"}
+          - {"type":"null"}
+        disabled:
+          anyOf:
+          - {"$ref":"#/components/schemas/Expression"}
+          - {"type":"null"}
+        items:
+          type: ["array","null"]
+          items:
+            "$ref": "#/components/schemas/ItemComponent"
+        order:
+          anyOf:
+          - {"$ref":"#/components/schemas/Expression"}
+          - {"type":"null"}
+        dtype:
+          type: "string"
+        properties:
+          anyOf:
+          - {"$ref":"#/components/schemas/ComponentProperties"}
+          - {"type":"null"}
+        style:
+          type: ["array","null"]
+          items:
+            "$ref": "#/components/schemas/Style"
+        description:
+          type: ["array","null"]
+          items:
+            "$ref": "#/components/schemas/LocalisedObject"
+    ComponentProperties:
+      type: "object"
+      properties:
+        min:
+          anyOf:
+          - {"$ref":"#/components/schemas/ExpressionArg"}
+          - {"type":"null"}
+        max:
+          anyOf:
+          - {"$ref":"#/components/schemas/ExpressionArg"}
+          - {"type":"null"}
+        stepSize:
+          anyOf:
+          - {"$ref":"#/components/schemas/ExpressionArg"}
+          - {"type":"null"}
+        dateInputMode:
+          anyOf:
+          - {"$ref":"#/components/schemas/ExpressionArg"}
+          - {"type":"null"}
+        pattern:
+          type: "string"
+    Style:
+      type: "object"
+      properties:
+        key:
+          type: "string"
+        value:
+          type: "string"
+    Validation:
+      type: "object"
+      properties:
+        key:
+          type: "string"
+        type:
+          type: "string"
+        rule:
+          "$ref": "#/components/schemas/Expression"
+    SurveyContext:
+      type: "object"
+      properties:
+        mode:
+          type: "string"
+        previousResponses:
+          type: ["array","null"]
+          items:
+            "$ref": "#/components/schemas/SurveyResponse"
+        participantFlags:
+          type: ["object","null"]
+          additionalProperties:
+            type: "string"
+        studyVariables:
+          type: ["object","null"]
+          additionalProperties:
+            "$ref": "#/components/schemas/StudyVariableValue"
+    StudyVariableValue:
+      type: "object"
+      properties:
+        type:
+          type: "string"
+        value: {}
+    SubmissionEntry:
+      type: "object"
+      properties:
+        profileID:
+          type: "string"
+        timestamp:
+          type: "integer"
+        surveyKey:
+          type: "string"
+        versionID:
+          type: "string"
+    ParticipantMessage:
+      type: "object"
+      properties:
+        id:
+          type: "string"
+        type:
+          type: "string"
+        scheduledFor:
+          type: "integer"
+    Account:
+      type: "object"
+      properties:
+        type:
+          type: "string"
+        accountID:
+          type: "string"
+        accountConfirmedAt:
+          type: "integer"
+        password:
+          type: "string"
+        authType:
+          type: "string"
+        verificationCode:
+          "$ref": "#/components/schemas/VerificationCode"
+        preferredLanguage:
+          type: "string"
+        failedLoginAttempts:
+          type: ["array","null"]
+          items:
+            type: "integer"
+    VerificationCode:
+      type: "object"
+      properties:
+        code:
+          type: "string"
+        attempts:
+          type: "integer"
+        createdAt:
+          type: "integer"
+        expiresAt:
+          type: "integer"
+    Timestamps:
+      type: "object"
+      properties:
+        lastTokenRefresh:
+          type: "integer"
+        lastLogin:
+          type: "integer"
+        createdAt:
+          type: "integer"
+        updatedAt:
+          type: "integer"
+        lastPasswordChange:
+          type: "integer"
+        reminderToConfirmSentAt:
+          type: "integer"
+        markedForDeletion:
+          type: "integer"
+    ContactPreferences:
+      type: "object"
+      properties:
+        subscribedToNewsletter:
+          type: "boolean"
+        sendNewsletterTo:
+          type: ["array","null"]
+          items:
+            type: "string"
+        subscribedToWeekly:
+          type: "boolean"
+        receiveWeeklyMessageDayOfWeek:
+          type: "integer"
+    ContactInfo:
+      type: "object"
+      properties:
+        id:
+          type: "string"
+        type:
+          type: "string"
+        confirmedAt:
+          type: "integer"
+        confirmationLinkSentAt:
+          type: "integer"
+        email:
+          type: "string"
+        phone:
+          type: "string"
+    StudyProps:
+      type: "object"
+      properties:
+        name:
+          type: ["array","null"]
+          items:
+            "$ref": "#/components/schemas/LocalisedObject"
+        description:
+          type: ["array","null"]
+          items:
+            "$ref": "#/components/schemas/LocalisedObject"
+        tags:
+          type: ["array","null"]
+          items:
+            "$ref": "#/components/schemas/Tag"
+        startDate:
+          type: "integer"
+        endDate:
+          type: "integer"
+        systemDefaultStudy:
+          type: "boolean"
+    Tag:
+      type: "object"
+      properties:
+        label:
+          type: ["array","null"]
+          items:
+            "$ref": "#/components/schemas/LocalisedObject"
+    StudyStats:
+      type: "object"
+      properties:
+        participantCount:
+          type: "integer"
+        tempParticipantCount:
+          type: "integer"
+        responseCount:
+          type: "integer"
+    ParticipantUserClaims:
+      type: "object"
+      properties:
+        instance_id:
+          type: "string"
+        profile_id:
+          type: "string"
+        session_id:
+          type: "string"
+        payload:
+          type: ["object","null"]
+          additionalProperties:
+            type: "string"
+        accountConfirmed:
+          type: "boolean"
+        temptoken:
+          anyOf:
+          - {"$ref":"#/components/schemas/TempToken"}
+          - {"type":"null"}
+        other_profile_ids:
+          type: ["array","null"]
+          items:
+            type: "string"
+        last_otp_provided:
+          type: ["object","null"]
+          additionalProperties:
+            type: "integer"
+        iss:
+          type: "string"
+        sub:
+          type: "string"
+        jti:
+          type: "string"
+        aud:
+          anyOf:
+          - {"type":"string"}
+          - {"type":"array","items":{"type":"string"}}
+        exp:
+          type: "number"
+          description: "NumericDate: seconds since the Unix epoch."
+        nbf:
+          type: "number"
+          description: "NumericDate: seconds since the Unix epoch."
+        iat:
+          type: "number"
+          description: "NumericDate: seconds since the Unix epoch."
+    TempToken:
+      type: "object"
+      properties:
+        token_id:
+          type: "string"
+        token:
+          type: "string"
+        expiration:
+          type: "string"
+          format: "date-time"
+        purpose:
+          type: "string"
+        userID:
+          type: "string"
+        info:
+          type: ["object","null"]
+          additionalProperties:
+            type: "string"
+        instanceID:
+          type: "string"
+    ConfidentialResponsesExportEntry:
+      type: "object"
+      properties:
+        participantID:
+          type: "string"
+        entryID:
+          type: "string"
+        responseKey:
+          type: "string"
+        value:
+          type: "string"
+    FlattenedSurveyResponse:
+      type: "object"
+      properties:
+        ID:
+          type: "string"
+        participantID:
+          type: "string"
+        version:
+          type: "string"
+        opened:
+          type: "integer"
+        submitted:
+          type: "integer"
+        arrived:
+          type: "integer"
+      additionalProperties: true
+      description: "Fixed response identifiers and timestamps plus dynamic survey and context columns."
 tags:
 - name: auth
   description: Authentication endpoints

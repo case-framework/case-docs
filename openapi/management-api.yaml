@@ -6,6 +6,8 @@ info:
   description: Endpoints for management authentication, user management, study administration,
     messaging, and participant administration.
 tags:
+- name: health
+  description: Service health
 - name: auth
   description: Authentication & Session
 - name: studies
@@ -50,6 +52,16 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+    ServiceAccountAPIKey:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: Service-account API key. Must be supplied together with X-Instance-ID. Endpoint permission and admin checks still apply.
+    ServiceAccountInstanceID:
+      type: apiKey
+      in: header
+      name: X-Instance-ID
+      description: Instance associated with the service-account API key. Required only when using service-account authentication.
   responses:
     Error400:
       description: Bad Request
@@ -190,6 +202,48 @@ components:
         phone:
           type: string
       additionalProperties: false
+    StudyProps:
+      type: object
+      properties:
+        name:
+          type: array
+          items:
+            "$ref": "#/components/schemas/LocalisedObject"
+        description:
+          type: array
+          items:
+            "$ref": "#/components/schemas/LocalisedObject"
+        tags:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Tag"
+        startDate:
+          type: integer
+        endDate:
+          type: integer
+        systemDefaultStudy:
+          type: boolean
+      additionalProperties: false
+    StudyConfigs:
+      type: object
+      properties:
+        participantFileUploadRule:
+          "$ref": "#/components/schemas/Expression"
+        idMappingMethod:
+          type: string
+        trackAccount:
+          type: boolean
+      additionalProperties: false
+    StudyStats:
+      type: object
+      properties:
+        participantCount:
+          type: integer
+        tempParticipantCount:
+          type: integer
+        responseCount:
+          type: integer
+      additionalProperties: false
     Study:
       type: object
       properties:
@@ -204,26 +258,21 @@ components:
         status:
           type: string
         props:
-          type: object
-          additionalProperties: true
+          "$ref": "#/components/schemas/StudyProps"
         configs:
-          type: object
-          additionalProperties: true
+          "$ref": "#/components/schemas/StudyConfigs"
         notificationSubscriptions:
           type: array
           items:
-            type: object
-            additionalProperties: true
+            "$ref": "#/components/schemas/NotificationSubscription"
         stats:
-          type: object
-          additionalProperties: true
+          "$ref": "#/components/schemas/StudyStats"
         nextTimerEvent:
           type: integer
         rules:
           type: array
           items:
-            type: object
-            additionalProperties: true
+            "$ref": "#/components/schemas/Expression"
       additionalProperties: false
       description: Study object
     Survey:
@@ -235,19 +284,15 @@ components:
         surveyKey:
           type: string
         props:
-          type: object
-          additionalProperties: true
+          "$ref": "#/components/schemas/SurveyProps"
         prefillRules:
           type: array
           items:
-            type: object
-            additionalProperties: true
+            "$ref": "#/components/schemas/Expression"
         contextRules:
-          type: object
-          additionalProperties: true
+          "$ref": "#/components/schemas/SurveyContextDef"
         maxItemsPerPage:
-          type: object
-          additionalProperties: true
+          "$ref": "#/components/schemas/MaxItemsPerPage"
         availableFor:
           type: string
         requireLoginBeforeSubmission:
@@ -257,8 +302,7 @@ components:
         unpublished:
           type: integer
         surveyDefinition:
-          type: object
-          additionalProperties: true
+          "$ref": "#/components/schemas/SurveyItem"
         versionId:
           type: string
         metadata:
@@ -287,17 +331,18 @@ components:
         key:
           type: string
         value:
-          oneOf:
+          description: >-
+            Values are normalized according to type. Numeric and boolean types also
+            accept parseable strings. Dates accept RFC3339 strings or Unix timestamps
+            in seconds or milliseconds and are returned as date-time strings.
+            Missing or null values are accepted.
+          anyOf:
           - type: string
           - type: integer
           - type: number
           - type: boolean
           - type: string
             format: date-time
-          - type: object
-            additionalProperties: true
-          - type: array
-            items: {}
           - type: 'null'
         type:
           type: string
@@ -337,9 +382,11 @@ components:
         action:
           type: string
         limiter:
-          type: object
-          additionalProperties:
-            type: string
+          type: array
+          items:
+            type: object
+            additionalProperties:
+              type: string
       additionalProperties: false
       description: Permission object
     AppRoleTemplate:
@@ -383,7 +430,7 @@ components:
       properties:
         id:
           type: string
-        serviceUserID:
+        serviceUserId:
           type: string
         key:
           type: string
@@ -412,8 +459,7 @@ components:
         rules:
           type: array
           items:
-            type: object
-            additionalProperties: true
+            "$ref": "#/components/schemas/Expression"
         serialisedRules:
           type: string
       additionalProperties: false
@@ -422,6 +468,54 @@ components:
       type: object
       properties:
         key:
+          type: string
+    SurveyVersionPreview:
+      type: object
+      properties:
+        versionId:
+          type: string
+        published:
+          type: integer
+        unpublished:
+          type: integer
+        questions:
+          type: array
+          items:
+            "$ref": "#/components/schemas/SurveyQuestion"
+    SurveyQuestion:
+      type: object
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        questionType:
+          type: string
+        responses:
+          type: array
+          items:
+            "$ref": "#/components/schemas/ResponseDef"
+    ResponseDef:
+      type: object
+      properties:
+        id:
+          type: string
+        responseType:
+          type: string
+        label:
+          type: string
+        options:
+          type: array
+          items:
+            "$ref": "#/components/schemas/ResponseOption"
+    ResponseOption:
+      type: object
+      properties:
+        id:
+          type: string
+        optionType:
+          type: string
+        label:
           type: string
     StudyCounter:
       type: object
@@ -486,32 +580,30 @@ components:
         defaultLanguage:
           type: string
         headerOverrides:
-          type: object
-          additionalProperties: true
+          "$ref": "#/components/schemas/HeaderOverrides"
         translations:
           type: array
           items:
-            type: object
-            additionalProperties: true
+            "$ref": "#/components/schemas/LocalizedTemplate"
       additionalProperties: false
       description: Email Template object
     SmsTemplate:
-      type: object
+      type: "object"
       properties:
         id:
-          type: string
-          description: ObjectID
-        userID:
-          type: string
+          type: "string"
         messageType:
-          type: string
-        sentAt:
-          type: string
-          format: date-time
-        phoneNumber:
-          type: string
+          type: "string"
+        defaultLanguage:
+          type: "string"
+        from:
+          type: "string"
+        translations:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/LocalizedTemplate"
       additionalProperties: false
-      description: SMS Template object
+      description: "SMS Template object"
     ScheduledEmail:
       type: object
       properties:
@@ -525,8 +617,7 @@ components:
         studyKey:
           type: string
         condition:
-          type: object
-          additionalProperties: true
+          "$ref": "#/components/schemas/ExpressionArg"
         nextTime:
           type: integer
         period:
@@ -697,8 +788,17 @@ components:
         messages:
           type: array
           items:
-            type: object
-            additionalProperties: true
+            "$ref": "#/components/schemas/ParticipantMessage"
+        hashedAccountID:
+          type: string
+          description: >-
+            Optional hashed account identifier used for account tracking. Newly
+            created tracked participants use a study-specific pseudonym of the stable
+            user document ID instead of the login email. Existing email-derived
+            values are replaced when the account-info migration runs.
+        isMainProfile:
+          type: boolean
+          description: Optional indicator of whether this participant represents the main profile.
       required:
       - participantId
       additionalProperties: false
@@ -722,6 +822,16 @@ components:
       - studyKey
       - surveyKey
       additionalProperties: false
+    ParticipantMessage:
+      type: object
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+        scheduledFor:
+          type: integer
+      additionalProperties: false
     SurveyResponse:
       type: object
       description: Survey response
@@ -744,14 +854,30 @@ components:
         responses:
           type: array
           items:
-            type: object
-            additionalProperties: true
+            "$ref": "#/components/schemas/SurveyItemResponse"
         context:
           type: object
           additionalProperties:
             type: string
       required:
       - key
+      additionalProperties: false
+    ConfidentialResponsesExportEntry:
+      type: object
+      properties:
+        participantID:
+          type: string
+        entryID:
+          type: string
+        responseKey:
+          type: string
+        value:
+          type: string
+      required:
+      - participantID
+      - entryID
+      - responseKey
+      - value
       additionalProperties: false
     ManagementUser:
       type: object
@@ -781,7 +907,309 @@ components:
           format: date-time
       additionalProperties: false
       description: Management User object
+    HeaderOverrides:
+      type: "object"
+      properties:
+        from:
+          type: "string"
+        sender:
+          type: "string"
+        replyTo:
+          type: "array"
+          items:
+            type: "string"
+        noReplyTo:
+          type: boolean
+    LocalizedTemplate:
+      type: "object"
+      properties:
+        lang:
+          type: "string"
+        subject:
+          type: "string"
+        templateDef:
+          type: "string"
+    SurveyItemResponse:
+      type: "object"
+      properties:
+        key:
+          type: "string"
+        meta:
+          "$ref": "#/components/schemas/ResponseMeta"
+        items:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/SurveyItemResponse"
+        response:
+          anyOf:
+          - "$ref": "#/components/schemas/ResponseItem"
+          - type: "null"
+        confidentialMode:
+          type: "string"
+        mapToKey:
+          type: "string"
+    ResponseMeta:
+      type: "object"
+      properties:
+        position:
+          type: "integer"
+        localeCode:
+          type: "string"
+        rendered:
+          type: "array"
+          items:
+            type: "integer"
+        displayed:
+          type: "array"
+          items:
+            type: "integer"
+        responded:
+          type: "array"
+          items:
+            type: "integer"
+    ResponseItem:
+      type: "object"
+      properties:
+        key:
+          type: "string"
+        value:
+          type: "string"
+        dtype:
+          type: "string"
+        items:
+          type: "array"
+          items:
+            anyOf:
+            - "$ref": "#/components/schemas/ResponseItem"
+            - type: "null"
+    Expression:
+      type: "object"
+      properties:
+        name:
+          type: "string"
+        returnType:
+          type: "string"
+        data:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/ExpressionArg"
+        metadata:
+          type: ["object", "null"]
+          properties:
+            slotTypes:
+              type: "array"
+              items:
+                type: ["string", "null"]
+    ExpressionArg:
+      type: "object"
+      properties:
+        dtype:
+          type: "string"
+        exp:
+          anyOf:
+          - "$ref": "#/components/schemas/Expression"
+          - type: "null"
+        str:
+          type: "string"
+        num:
+          type: "number"
+    LocalisedObject:
+      type: "object"
+      properties:
+        code:
+          type: "string"
+        parts:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/ExpressionArg"
+    Tag:
+      type: "object"
+      properties:
+        label:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/LocalisedObject"
+    SurveyProps:
+      type: "object"
+      properties:
+        name:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/LocalisedObject"
+        description:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/LocalisedObject"
+        typicalDuration:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/LocalisedObject"
+    SurveyContextDef:
+      type: "object"
+      properties:
+        mode:
+          anyOf:
+          - "$ref": "#/components/schemas/ExpressionArg"
+          - type: "null"
+        previousResponses:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/Expression"
+    MaxItemsPerPage:
+      type: "object"
+      properties:
+        large:
+          type: "integer"
+        small:
+          type: "integer"
+    SurveyItem:
+      type: "object"
+      properties:
+        id:
+          type: "string"
+        key:
+          type: "string"
+        follows:
+          type: "array"
+          items:
+            type: "string"
+        condition:
+          anyOf:
+          - "$ref": "#/components/schemas/Expression"
+          - type: "null"
+        priority:
+          type: "number"
+        metadata:
+          type: "object"
+          additionalProperties:
+            type: "string"
+        items:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/SurveyItem"
+        selectionMethod:
+          anyOf:
+          - "$ref": "#/components/schemas/Expression"
+          - type: "null"
+        type:
+          type: "string"
+        components:
+          anyOf:
+          - "$ref": "#/components/schemas/ItemComponent"
+          - type: "null"
+        validations:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/Validation"
+        confidentialMode:
+          type: "string"
+        mapToKey:
+          type: "string"
+    Validation:
+      type: "object"
+      properties:
+        key:
+          type: "string"
+        type:
+          type: "string"
+        rule:
+          "$ref": "#/components/schemas/Expression"
+    ItemComponent:
+      type: "object"
+      properties:
+        role:
+          type: "string"
+        key:
+          type: "string"
+        content:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/LocalisedObject"
+        displayCondition:
+          anyOf:
+          - "$ref": "#/components/schemas/Expression"
+          - type: "null"
+        disabled:
+          anyOf:
+          - "$ref": "#/components/schemas/Expression"
+          - type: "null"
+        items:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/ItemComponent"
+        order:
+          anyOf:
+          - "$ref": "#/components/schemas/Expression"
+          - type: "null"
+        dtype:
+          type: "string"
+        properties:
+          anyOf:
+          - "$ref": "#/components/schemas/ComponentProperties"
+          - type: "null"
+        style:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/Style"
+        description:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/LocalisedObject"
+    Style:
+      type: "object"
+      properties:
+        key:
+          type: "string"
+        value:
+          type: "string"
+    ComponentProperties:
+      type: "object"
+      properties:
+        min:
+          anyOf:
+          - "$ref": "#/components/schemas/ExpressionArg"
+          - type: "null"
+        max:
+          anyOf:
+          - "$ref": "#/components/schemas/ExpressionArg"
+          - type: "null"
+        stepSize:
+          anyOf:
+          - "$ref": "#/components/schemas/ExpressionArg"
+          - type: "null"
+        dateInputMode:
+          anyOf:
+          - "$ref": "#/components/schemas/ExpressionArg"
+          - type: "null"
+        pattern:
+          type: "string"
 paths:
+  "/":
+    get:
+      operationId: healthCheck
+      tags:
+      - health
+      summary: Check management API health
+      description: Returns service status and available service metadata.
+      security: []
+      responses:
+        '200':
+          description: Service is running
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    const: ok
+                  serviceInfos:
+                    type: object
+                    additionalProperties: true
+                required:
+                - status
+                - serviceInfos
+                additionalProperties: false
   "/v1/auth/signin-with-idp":
     post:
       tags:
@@ -809,12 +1237,12 @@ paths:
                 email:
                   type: string
                   format: email
-                imageURL:
+                imageUrl:
                   type: string
                 renewToken:
                   type: string
                   description: Token used to renew the session
-                instanceID:
+                instanceId:
                   type: string
               required:
               - sub
@@ -854,6 +1282,8 @@ paths:
       summary: Extend session
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       requestBody:
         required: true
         content:
@@ -903,6 +1333,8 @@ paths:
       summary: Get renew token
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: sessionID
         in: path
@@ -937,6 +1369,8 @@ paths:
       summary: List permissions and roles
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       responses:
         '200':
           description: Permissions
@@ -973,6 +1407,8 @@ paths:
       summary: Create virtual participant
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -1008,6 +1444,8 @@ paths:
       summary: List participant responses
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -1032,18 +1470,20 @@ paths:
           maximum: 100
       - name: filter
         in: query
-        description: bson.M object to filter responses
-        schema:
-          type: object
-          additionalProperties:
-            type: object
+        description: URL-encoded JSON object supplied as a single query parameter value.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
       - name: sort
         in: query
-        description: bson.M object to sort responses
-        schema:
-          type: object
-          additionalProperties:
-            type: object
+        description: URL-encoded JSON object supplied as a single query parameter value.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
       responses:
         '200':
           description: List participant responses
@@ -1074,6 +1514,8 @@ paths:
       summary: Submit participant response
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -1125,6 +1567,8 @@ paths:
       summary: Submit participant event
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -1147,8 +1591,7 @@ paths:
                   type: string
                 payload:
                   type: object
-                  additionalProperties:
-                    type: string
+                  additionalProperties: true
               required:
               - eventKey
       responses:
@@ -1182,6 +1625,8 @@ paths:
       summary: Remove or replace a participant study session
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -1241,6 +1686,8 @@ paths:
       summary: Submit participant report
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -1279,6 +1726,8 @@ paths:
       summary: Update participant report
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -1303,13 +1752,14 @@ paths:
               type: object
               properties:
                 data:
-                  "$ref": "#/components/schemas/ReportData"
+                  type: array
+                  items:
+                    "$ref": "#/components/schemas/ReportData"
                 mode:
-                  type: object
-                  additionalProperties: true
-              required:
-              - data
-              - mode
+                  type: string
+                  enum: [append, replace, ""]
+                  default: append
+                  description: Omitted or empty mode defaults to append.
       responses:
         '200':
           description: Update participant report
@@ -1331,6 +1781,8 @@ paths:
       summary: Merge participants
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -1377,6 +1829,8 @@ paths:
       summary: Edit participant
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -1423,6 +1877,8 @@ paths:
       summary: List global email templates
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       responses:
         '200':
           description: List global templates
@@ -1450,6 +1906,8 @@ paths:
       summary: Save global email template
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       requestBody:
         required: true
         content:
@@ -1482,6 +1940,8 @@ paths:
       summary: Get global email template by type
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: messageType
         in: path
@@ -1513,6 +1973,8 @@ paths:
       summary: Delete global email template
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: messageType
         in: path
@@ -1540,6 +2002,8 @@ paths:
       summary: List all study email templates
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       responses:
         '200':
           description: List study templates (all studies)
@@ -1568,6 +2032,8 @@ paths:
       summary: List study email templates
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -1601,6 +2067,8 @@ paths:
       summary: Save study email template
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -1641,6 +2109,8 @@ paths:
       summary: Get study email template by type
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -1677,6 +2147,8 @@ paths:
       summary: Delete study email template
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -1709,6 +2181,8 @@ paths:
       summary: Save SMS template
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       requestBody:
         required: true
         content:
@@ -1741,6 +2215,8 @@ paths:
       summary: Get SMS template by type
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: messageType
         in: path
@@ -1773,6 +2249,8 @@ paths:
       summary: List scheduled emails
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       responses:
         '200':
           description: List scheduled emails
@@ -1800,6 +2278,8 @@ paths:
       summary: Save scheduled email
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       requestBody:
         required: true
         content:
@@ -1832,6 +2312,8 @@ paths:
       summary: Get scheduled email
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: id
         in: path
@@ -1863,6 +2345,8 @@ paths:
       summary: Delete scheduled email
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: id
         in: path
@@ -1889,6 +2373,8 @@ paths:
       operationId: studies_listStudies
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       summary: List all studies
       responses:
         '200':
@@ -1916,6 +2402,8 @@ paths:
       operationId: studies_createStudy
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       summary: Create a new study
       requestBody:
         required: true
@@ -1959,6 +2447,8 @@ paths:
       operationId: studies_getStudy
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       summary: Get study configuration by key
       parameters:
       - name: studyKey
@@ -1990,6 +2480,8 @@ paths:
       operationId: studies_deleteStudy
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       summary: Delete a study by key
       parameters:
       - name: studyKey
@@ -2017,6 +2509,8 @@ paths:
       operationId: studies_exportConfig
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       summary: Export study configuration, surveys, and rules
       parameters:
       - name: studyKey
@@ -2082,6 +2576,8 @@ paths:
       operationId: studies_updateIsDefault
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       summary: Update default status of a study
       parameters:
       - name: studyKey
@@ -2121,6 +2617,8 @@ paths:
       operationId: studies_updateStatus
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       summary: Update status of a study
       parameters:
       - name: studyKey
@@ -2160,6 +2658,8 @@ paths:
       operationId: studies_updateDisplayProps
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       summary: Update display properties of a study
       parameters:
       - name: studyKey
@@ -2177,18 +2677,15 @@ paths:
                 name:
                   type: array
                   items:
-                    type: object
-                    additionalProperties: true
+                    "$ref": "#/components/schemas/LocalisedObject"
                 description:
                   type: array
                   items:
-                    type: object
-                    additionalProperties: true
+                    "$ref": "#/components/schemas/LocalisedObject"
                 tags:
                   type: array
                   items:
-                    type: object
-                    additionalProperties: true
+                    "$ref": "#/components/schemas/Tag"
               additionalProperties: false
       responses:
         '200':
@@ -2210,6 +2707,8 @@ paths:
       operationId: studies_updateFileUploadRule
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       summary: Update file upload configuration of a study
       parameters:
       - name: studyKey
@@ -2227,8 +2726,7 @@ paths:
                 simplifiedAllowedUpload:
                   type: boolean
                 expression:
-                  type: object
-                  additionalProperties: true
+                  "$ref": "#/components/schemas/Expression"
       responses:
         '200':
           description: Updated
@@ -2249,6 +2747,8 @@ paths:
       operationId: surveys_listSurveyInfos
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       summary: List survey infos for a study
       parameters:
       - name: studyKey
@@ -2282,6 +2782,8 @@ paths:
       operationId: surveys_createSurvey
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       summary: Create a new survey in a study
       parameters:
       - name: studyKey
@@ -2320,6 +2822,8 @@ paths:
       operationId: surveys_getLatestSurvey
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       summary: Get latest survey by key
       parameters:
       - name: studyKey
@@ -2356,6 +2860,8 @@ paths:
       operationId: surveys_updateSurvey
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       summary: Update survey definition
       parameters:
       - name: studyKey
@@ -2373,12 +2879,8 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              properties:
-                survey:
-                  "$ref": "#/components/schemas/Survey"
-              required:
-              - survey
+              "$ref": "#/components/schemas/Survey"
+              description: The surveyDefinition.key must match surveyKey in the path.
       responses:
         '200':
           description: Updated survey
@@ -2404,6 +2906,8 @@ paths:
       operationId: surveys_unpublishSurvey
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       summary: Unpublish a survey
       parameters:
       - name: studyKey
@@ -2436,6 +2940,8 @@ paths:
       operationId: surveys_listSurveyVersions
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       summary: List all survey versions
       parameters:
       - name: studyKey
@@ -2475,6 +2981,8 @@ paths:
       operationId: surveys_getSurveyVersion
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       summary: Get a specific survey version
       parameters:
       - name: studyKey
@@ -2516,6 +3024,8 @@ paths:
       operationId: surveys_deleteSurveyVersion
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       summary: Delete a survey version
       parameters:
       - name: studyKey
@@ -2554,6 +3064,8 @@ paths:
       summary: List study permissions
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -2595,6 +3107,8 @@ paths:
       summary: Add a study permission
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -2628,6 +3142,8 @@ paths:
       summary: Remove a study permission
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -2660,6 +3176,8 @@ paths:
       summary: List notification subscriptions
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -2694,6 +3212,8 @@ paths:
       summary: Update notification subscriptions
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -2735,6 +3255,8 @@ paths:
       summary: List code list keys
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -2770,6 +3292,8 @@ paths:
       summary: List codes of a study code list
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -2825,6 +3349,8 @@ paths:
       summary: Add codes to a study code list
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -2872,6 +3398,8 @@ paths:
       summary: Remove a code from a study code list
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -2913,6 +3441,8 @@ paths:
       operationId: studyCounters_listValues
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       summary: List all study counter values
       parameters:
       - name: studyKey
@@ -2947,6 +3477,8 @@ paths:
       operationId: studyCounters_saveValue
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       summary: Set a study counter value for scope
       parameters:
       - name: studyKey
@@ -2996,6 +3528,8 @@ paths:
       operationId: studyCounters_incrementValue
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       summary: Increment a study counter value
       parameters:
       - name: studyKey
@@ -3033,6 +3567,8 @@ paths:
       operationId: studyCounters_removeValue
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       summary: Remove a study counter value
       parameters:
       - name: studyKey
@@ -3071,6 +3607,8 @@ paths:
       summary: List study variables
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -3103,6 +3641,8 @@ paths:
       summary: Create a new study variable
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -3146,6 +3686,8 @@ paths:
       summary: Get a study variable by key
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -3183,6 +3725,8 @@ paths:
       summary: Update study variable definition
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -3226,6 +3770,8 @@ paths:
       summary: Delete a study variable
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -3263,6 +3809,8 @@ paths:
       summary: Update study variable value
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -3307,6 +3855,8 @@ paths:
       summary: Get current published study rules
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -3338,6 +3888,8 @@ paths:
       summary: Publish a new version of study rules
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -3371,6 +3923,8 @@ paths:
       summary: List all study rules versions
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -3405,6 +3959,8 @@ paths:
       summary: Get a study rules version by ID
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -3441,6 +3997,8 @@ paths:
       summary: Delete a study rules version
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -3473,6 +4031,8 @@ paths:
       summary: Run actions on a participant
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -3494,8 +4054,7 @@ paths:
                 rules:
                   type: array
                   items:
-                    type: object
-                    additionalProperties: true
+                    "$ref": "#/components/schemas/Expression"
               required:
               - rules
               additionalProperties: false
@@ -3533,6 +4092,8 @@ paths:
       summary: Run actions on multiple participants
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -3549,8 +4110,7 @@ paths:
                 rules:
                   type: array
                   items:
-                    type: object
-                    additionalProperties: true
+                    "$ref": "#/components/schemas/Expression"
               required:
               - rules
               additionalProperties: false
@@ -3580,6 +4140,8 @@ paths:
       summary: Get actions task status
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -3619,6 +4181,8 @@ paths:
       summary: Get actions task result
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -3640,8 +4204,20 @@ paths:
                 properties:
                   result:
                     type: object
-                    additionalProperties:
-                      type: object
+                    properties:
+                      ParticipantCount:
+                        type: integer
+                      ParticipantStateChangedPerRule:
+                        type: array
+                        items:
+                          type: integer
+                      Duration:
+                        type: integer
+                    required:
+                    - ParticipantCount
+                    - ParticipantStateChangedPerRule
+                    - Duration
+                    additionalProperties: false
                 required:
                 - result
         '400':
@@ -3662,6 +4238,8 @@ paths:
       summary: Run actions on previous responses for a participant
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -3691,8 +4269,7 @@ paths:
                 rules:
                   type: array
                   items:
-                    type: object
-                    additionalProperties: true
+                    "$ref": "#/components/schemas/Expression"
       responses:
         '200':
           description: Task started
@@ -3727,6 +4304,8 @@ paths:
       summary: Run actions on previous responses for multiple participants
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -3751,8 +4330,7 @@ paths:
                 rules:
                   type: array
                   items:
-                    type: object
-                    additionalProperties: true
+                    "$ref": "#/components/schemas/Expression"
       responses:
         '200':
           description: Task started
@@ -3779,6 +4357,8 @@ paths:
       summary: Get previous-responses actions task status
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -3818,6 +4398,8 @@ paths:
       summary: Get previous-responses actions task result
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -3839,8 +4421,20 @@ paths:
                 properties:
                   result:
                     type: object
-                    additionalProperties:
-                      type: object
+                    properties:
+                      ParticipantCount:
+                        type: integer
+                      ParticipantStateChangedPerRule:
+                        type: array
+                        items:
+                          type: integer
+                      Duration:
+                        type: integer
+                    required:
+                    - ParticipantCount
+                    - ParticipantStateChangedPerRule
+                    - Duration
+                    additionalProperties: false
                 required:
                 - result
         '400':
@@ -3861,6 +4455,8 @@ paths:
       summary: List survey info
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -3869,8 +4465,28 @@ paths:
           type: string
       - name: surveyKey
         in: query
+        required: true
         schema:
           type: string
+      - name: format
+        in: query
+        description: Export format for the survey definition information.
+        schema:
+          type: string
+          enum: [json, csv]
+          default: json
+      - name: language
+        in: query
+        description: Language used for question and response-option labels.
+        schema:
+          type: string
+          default: en
+      - name: shortKeys
+        in: query
+        description: Whether to use shortened keys in the exported survey information.
+        schema:
+          type: boolean
+          default: false
       responses:
         '200':
           description: File download (JSON or CSV)
@@ -3882,8 +4498,17 @@ paths:
           content:
             application/json:
               schema:
-                type: string
-                format: binary
+                type: object
+                properties:
+                  key:
+                    type: string
+                  versions:
+                    type: array
+                    items:
+                      "$ref": "#/components/schemas/SurveyVersionPreview"
+                required:
+                - key
+                - versions
             text/csv:
               schema:
                 type: string
@@ -3902,6 +4527,8 @@ paths:
       summary: Get responses count
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -3914,11 +4541,12 @@ paths:
           type: string
       - name: filter
         in: query
-        description: bson.M object to filter files
-        schema:
-          type: object
-          additionalProperties:
-            type: object
+        description: URL-encoded JSON object supplied as a single query parameter value.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
       responses:
         '200':
           description: Count
@@ -3946,6 +4574,8 @@ paths:
       summary: Start responses export task
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -3954,36 +4584,39 @@ paths:
           type: string
       - name: surveyKey
         in: query
+        required: true
         schema:
           type: string
       - name: page
         in: query
-        description: page number (starting from 1)
+        description: Parsed and validated but ignored; all matching responses are exported.
         schema:
           type: integer
           minimum: 1
           default: 1
       - name: limit
         in: query
-        description: maximum number of responses per page
+        description: Parsed and validated but ignored; does not limit the export.
         schema:
           type: integer
           minimum: 1
           default: 10
       - name: filter
         in: query
-        description: bson.M object to filter responses
-        schema:
-          type: object
-          additionalProperties:
-            type: object
+        description: URL-encoded JSON object supplied as a single query parameter value.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
       - name: sort
         in: query
-        description: bson.M object to sort responses
-        schema:
-          type: object
-          additionalProperties:
-            type: object
+        description: URL-encoded JSON object supplied as a single query parameter value.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
       - name: shortKeys
         in: query
         description: return short keys for responses
@@ -4037,6 +4670,8 @@ paths:
       summary: Get responses export task status
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -4053,12 +4688,13 @@ paths:
           description: Task status
           content:
             application/json:
-              type: object
-              properties:
-                task:
-                  "$ref": "#/components/schemas/Task"
-              required:
-              - task
+              schema:
+                type: object
+                properties:
+                  task:
+                    "$ref": "#/components/schemas/Task"
+                required:
+                - task
         '400':
           "$ref": "#/components/responses/Error400"
         '401':
@@ -4075,6 +4711,8 @@ paths:
       summary: Get responses export task result
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -4117,6 +4755,8 @@ paths:
       summary: List daily response exports
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -4152,6 +4792,8 @@ paths:
       summary: Get daily response export by ID
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -4159,6 +4801,7 @@ paths:
         schema:
           type: string
       - name: exportID
+        description: URL-safe Base64 encoding (with padding) of a filename returned by the list endpoint.
         in: path
         required: true
         schema:
@@ -4180,6 +4823,8 @@ paths:
               schema:
                 type: string
                 format: binary
+        '400':
+          "$ref": "#/components/responses/Error400"
         '401':
           "$ref": "#/components/responses/Error401"
         '403':
@@ -4196,6 +4841,8 @@ paths:
       summary: Get participants count
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -4204,11 +4851,12 @@ paths:
           type: string
       - name: filter
         in: query
-        description: bson.M object to filter participants
-        schema:
-          type: object
-          additionalProperties:
-            type: object
+        description: URL-encoded JSON object supplied as a single query parameter value.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
       responses:
         '200':
           description: Count
@@ -4236,6 +4884,8 @@ paths:
       summary: Start participants export task
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -4244,18 +4894,20 @@ paths:
           type: string
       - name: filter
         in: query
-        description: bson.M object to filter participants
-        schema:
-          type: object
-          additionalProperties:
-            type: object
+        description: URL-encoded JSON object supplied as a single query parameter value.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
       - name: sort
         in: query
-        description: bson.M object to sort participants
-        schema:
-          type: object
-          additionalProperties:
-            type: object
+        description: URL-encoded JSON object supplied as a single query parameter value.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
       responses:
         '200':
           description: Export started
@@ -4282,6 +4934,8 @@ paths:
       summary: Get participants export task status
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -4319,6 +4973,8 @@ paths:
       summary: Get participants export task result
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -4361,6 +5017,8 @@ paths:
       summary: Get report items count
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -4387,6 +5045,14 @@ paths:
         description: filter by timestamp (less than or equal to this value)
         schema:
           type: integer
+      - name: filter
+        in: query
+        description: URL-encoded JSON object supplied as a single query parameter value. Explicit reportKey, pid, from, and until parameters override the corresponding filter fields when supplied.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
       responses:
         '200':
           description: Count
@@ -4414,6 +5080,8 @@ paths:
       summary: Start report export task
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -4450,6 +5118,14 @@ paths:
           - raw
           - csv
           default: raw
+      - name: filter
+        in: query
+        description: URL-encoded JSON object supplied as a single query parameter value. Explicit reportKey, pid, from, and until parameters override the corresponding filter fields when supplied.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
       responses:
         '200':
           description: Export started
@@ -4477,6 +5153,8 @@ paths:
       summary: Get report export task status
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -4516,6 +5194,8 @@ paths:
       summary: Get report export task result
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -4546,6 +5226,8 @@ paths:
           "$ref": "#/components/responses/Error401"
         '403':
           "$ref": "#/components/responses/Error403"
+        '404':
+          "$ref": "#/components/responses/Error404"
         '500':
           "$ref": "#/components/responses/Error500"
   "/v1/studies/{studyKey}/data-exporter/confidential-responses/":
@@ -4556,6 +5238,8 @@ paths:
       summary: Start confidential responses export task
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -4588,8 +5272,7 @@ paths:
                   responses:
                     type: array
                     items:
-                      type: object
-                      additionalProperties: true
+                      "$ref": "#/components/schemas/ConfidentialResponsesExportEntry"
                     description: Confidential survey response export entry
                 required:
                 - responses
@@ -4606,6 +5289,8 @@ paths:
       summary: List confidential response exports
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -4641,6 +5326,8 @@ paths:
       summary: Get confidential response export by ID
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -4648,6 +5335,7 @@ paths:
         schema:
           type: string
       - name: exportID
+        description: URL-safe Base64 encoding (with padding) of a filename returned by the list endpoint.
         in: path
         required: true
         schema:
@@ -4685,6 +5373,8 @@ paths:
       summary: List survey responses
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -4712,7 +5402,7 @@ paths:
           default: "-"
       - name: format
         in: query
-        description: format for survey responses
+        description: Parsed but ignored; responses are always returned as flattened JSON.
         required: false
         schema:
           type: string
@@ -4737,18 +5427,20 @@ paths:
           default: 10
       - name: filter
         in: query
-        description: bson.M object to filter responses
-        schema:
-          type: object
-          additionalProperties:
-            type: object
+        description: URL-encoded JSON object supplied as a single query parameter value.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
       - name: sort
         in: query
-        description: bson.M object to sort responses
-        schema:
-          type: object
-          additionalProperties:
-            type: object
+        description: URL-encoded JSON object supplied as a single query parameter value.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
       - name: extraContextColumns
         in: query
         description: comma-separated list of extra context columns to include in the
@@ -4768,8 +5460,32 @@ paths:
                     items:
                       type: object
                       description: Responses
-                      additionalProperties:
-                        type: object
+                      properties:
+                        ID:
+                          type: string
+                        participantID:
+                          type: string
+                        version:
+                          type: string
+                        opened:
+                          type: integer
+                        submitted:
+                          type: integer
+                        arrived:
+                          type: integer
+                        accountID:
+                          type: string
+                          description: >-
+                            Participant's hashedAccountID when account tracking is
+                            enabled. Newly created tracked participants use a pseudonym
+                            of the stable user document ID; historical email-derived
+                            values change when the account-info migration runs.
+                        mainProfile:
+                          oneOf:
+                          - type: boolean
+                          - type: string
+                            enum: [""]
+                      additionalProperties: true
                   pagination:
                     "$ref": "#/components/schemas/PaginationInfos"
                 required:
@@ -4789,6 +5505,8 @@ paths:
       summary: Delete survey responses
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -4797,20 +5515,23 @@ paths:
           type: string
       - name: surveyKey
         in: query
+        required: true
         schema:
           type: string
       - name: controlField
         in: query
-        description: field used to control deletion (should be equal to studyKey)
+        required: true
+        description: Must equal studyKey in the path to confirm deletion.
         schema:
           type: string
       - name: filter
         in: query
-        description: bson.M object to filter responses to delete
-        schema:
-          type: object
-          additionalProperties:
-            type: object
+        description: URL-encoded JSON object supplied as a single query parameter value.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
       responses:
         '200':
           description: Deleted summary
@@ -4824,7 +5545,7 @@ paths:
           "$ref": "#/components/responses/Error401"
         '500':
           "$ref": "#/components/responses/Error500"
-  "/v1/studies/{studyKey}/data-explorer/responses/{responseId}":
+  "/v1/studies/{studyKey}/data-explorer/responses/{responseID}":
     get:
       tags:
       - responses
@@ -4832,13 +5553,15 @@ paths:
       summary: Get survey response by ID
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
         required: true
         schema:
           type: string
-      - name: responseId
+      - name: responseID
         in: path
         required: true
         schema:
@@ -4868,8 +5591,32 @@ paths:
                   response:
                     type: object
                     description: Response
-                    additionalProperties:
-                      type: object
+                    properties:
+                      ID:
+                        type: string
+                      participantID:
+                        type: string
+                      version:
+                        type: string
+                      opened:
+                        type: integer
+                      submitted:
+                        type: integer
+                      arrived:
+                        type: integer
+                      accountID:
+                        type: string
+                        description: >-
+                          Participant's hashedAccountID when account tracking is
+                          enabled. Newly created tracked participants use a pseudonym
+                          of the stable user document ID; historical email-derived
+                          values change when the account-info migration runs.
+                      mainProfile:
+                        oneOf:
+                        - type: boolean
+                        - type: string
+                          enum: [""]
+                    additionalProperties: true
                 required:
                 - response
                 additionalProperties: false
@@ -4886,13 +5633,15 @@ paths:
       summary: Delete survey response
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
         required: true
         schema:
           type: string
-      - name: responseId
+      - name: responseID
         in: path
         required: true
         schema:
@@ -4918,6 +5667,8 @@ paths:
       summary: List participants
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -4940,18 +5691,20 @@ paths:
           default: 10
       - name: filter
         in: query
-        description: bson.M object to filter participants
-        schema:
-          type: object
-          additionalProperties:
-            type: object
+        description: URL-encoded JSON object supplied as a single query parameter value.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
       - name: sort
         in: query
-        description: bson.M object to sort participants
-        schema:
-          type: object
-          additionalProperties:
-            type: object
+        description: URL-encoded JSON object supplied as a single query parameter value.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
       responses:
         '200':
           description: Participants
@@ -4984,6 +5737,8 @@ paths:
       summary: Get participant
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -5022,6 +5777,8 @@ paths:
       summary: List available report keys
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -5072,6 +5829,8 @@ paths:
       summary: List reports
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -5114,11 +5873,12 @@ paths:
           default: 10
       - name: filter
         in: query
-        description: bson.M object to filter files
-        schema:
-          type: object
-          additionalProperties:
-            type: object
+        description: URL-encoded JSON object supplied as a single query parameter value.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
       responses:
         '200':
           description: Reports
@@ -5151,6 +5911,8 @@ paths:
       summary: Get report by ID
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -5188,6 +5950,8 @@ paths:
       summary: List files
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -5210,11 +5974,12 @@ paths:
           default: 10
       - name: filter
         in: query
-        description: bson.M object to filter files
-        schema:
-          type: object
-          additionalProperties:
-            type: object
+        description: URL-encoded JSON object supplied as a single query parameter value.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
       responses:
         '200':
           description: Files
@@ -5223,14 +5988,14 @@ paths:
               schema:
                 type: object
                 properties:
-                  files:
+                  fileInfos:
                     type: array
                     items:
                       "$ref": "#/components/schemas/FileInfo"
                   pagination:
                     "$ref": "#/components/schemas/PaginationInfos"
                 required:
-                - files
+                - fileInfos
                 - pagination
                 additionalProperties: false
         '400':
@@ -5247,6 +6012,8 @@ paths:
       summary: Get file by ID
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -5286,6 +6053,8 @@ paths:
       summary: Delete file
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: studyKey
         in: path
@@ -5317,6 +6086,8 @@ paths:
       summary: List management users
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       operationId: userManagement_listManagementUsers
       responses:
         '200':
@@ -5345,6 +6116,8 @@ paths:
       summary: Get management user
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       operationId: userManagement_getManagementUser
       parameters:
       - name: userID
@@ -5376,6 +6149,8 @@ paths:
       summary: Delete management user
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       operationId: userManagement_deleteManagementUser
       parameters:
       - name: userID
@@ -5403,6 +6178,8 @@ paths:
       summary: List user permissions
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       operationId: userManagement_listUserPermissions
       parameters:
       - name: userID
@@ -5436,6 +6213,8 @@ paths:
       summary: Add permission to user
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       operationId: userManagement_addPermissionToUser
       parameters:
       - name: userID
@@ -5474,6 +6253,8 @@ paths:
       summary: Delete user permission
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       operationId: userManagement_deleteUserPermission
       parameters:
       - name: userID
@@ -5506,6 +6287,8 @@ paths:
       summary: Update permission limiter
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       operationId: userManagement_updatePermissionLimiter
       parameters:
       - name: userID
@@ -5544,6 +6327,8 @@ paths:
       summary: List app roles for user
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       operationId: userManagement_listUserAppRoles
       parameters:
       - name: userID
@@ -5579,6 +6364,8 @@ paths:
       summary: Add app role to user
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       operationId: userManagement_addAppRoleToUser
       parameters:
       - name: userID
@@ -5611,6 +6398,8 @@ paths:
       summary: Remove app role from user
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       operationId: userManagement_removeUserAppRole
       parameters:
       - name: userID
@@ -5643,6 +6432,8 @@ paths:
       summary: List app role templates
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       operationId: userManagement_listAppRoleTemplates
       responses:
         '200':
@@ -5671,6 +6462,8 @@ paths:
       summary: Create app role template
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       operationId: userManagement_createAppRoleTemplate
       requestBody:
         required: true
@@ -5710,6 +6503,8 @@ paths:
       summary: Get app role template
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       operationId: userManagement_getAppRoleTemplate
       parameters:
       - name: appRoleTemplateID
@@ -5741,6 +6536,8 @@ paths:
       summary: Update app role template
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       operationId: userManagement_updateAppRoleTemplate
       parameters:
       - name: appRoleTemplateID
@@ -5786,6 +6583,8 @@ paths:
       summary: Delete app role template
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       operationId: userManagement_deleteAppRoleTemplate
       parameters:
       - name: appRoleTemplateID
@@ -5813,6 +6612,8 @@ paths:
       summary: Delete app role templates for app
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       operationId: userManagement_deleteAppRoleTemplatesForApp
       parameters:
       - name: appName
@@ -5840,6 +6641,8 @@ paths:
       summary: List app roles
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       operationId: userManagement_listAppRoles
       responses:
         '200':
@@ -5869,6 +6672,8 @@ paths:
       summary: Delete app roles for app
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       operationId: userManagement_deleteAppRolesForApp
       parameters:
       - name: appName
@@ -5896,6 +6701,8 @@ paths:
       summary: Request participant user deletion
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       operationId: userManagement_requestParticipantUserDeletion
       requestBody:
         required: true
@@ -5929,6 +6736,8 @@ paths:
       summary: List service accounts
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       operationId: userManagement_listServiceAccounts
       responses:
         '200':
@@ -5957,6 +6766,8 @@ paths:
       summary: Create service account
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       operationId: userManagement_createServiceAccount
       requestBody:
         required: true
@@ -5998,6 +6809,8 @@ paths:
       summary: Get service account
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       operationId: userManagement_getServiceAccount
       parameters:
       - name: serviceAccountID
@@ -6029,6 +6842,8 @@ paths:
       summary: Update service account
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       operationId: userManagement_updateServiceAccount
       parameters:
       - name: serviceAccountID
@@ -6059,10 +6874,10 @@ paths:
               schema:
                 type: object
                 properties:
-                  serviceAccount:
-                    "$ref": "#/components/schemas/ServiceUser"
+                  success:
+                    type: boolean
                 required:
-                - serviceAccount
+                - success
         '400':
           "$ref": "#/components/responses/Error400"
         '401':
@@ -6076,6 +6891,8 @@ paths:
       operationId: userManagement_deleteServiceAccount
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: serviceAccountID
         in: path
@@ -6108,6 +6925,8 @@ paths:
       summary: List service account API keys
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       operationId: userManagement_listServiceAccountAPIKeys
       parameters:
       - name: serviceAccountID
@@ -6142,6 +6961,8 @@ paths:
       summary: Create service account API key
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       operationId: userManagement_createServiceAccountAPIKey
       parameters:
       - name: serviceAccountID
@@ -6184,6 +7005,8 @@ paths:
       summary: Delete service account API key
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       operationId: userManagement_deleteServiceAccountAPIKey
       parameters:
       - name: serviceAccountID
@@ -6221,6 +7044,8 @@ paths:
       summary: List service account permissions
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       operationId: userManagement_listServiceAccountPermissions
       parameters:
       - name: serviceAccountID
@@ -6255,6 +7080,8 @@ paths:
       summary: Add permission to service account
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       operationId: userManagement_addPermissionToServiceAccount
       parameters:
       - name: serviceAccountID
@@ -6293,6 +7120,8 @@ paths:
       summary: Delete service account permission
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       operationId: userManagement_deleteServiceAccountPermission
       parameters:
       - name: serviceAccountID
@@ -6326,6 +7155,8 @@ paths:
       operationId: userManagement_updateServiceAccountPermissionLimiter
       security:
       - BearerAuth: []
+      - ServiceAccountAPIKey: []
+        ServiceAccountInstanceID: []
       parameters:
       - name: serviceAccountID
         in: path
@@ -6366,6 +7197,8 @@ paths:
         Updates whether account tracking is enabled for the given study.
       security:
         - BearerAuth: []
+        - ServiceAccountAPIKey: []
+          ServiceAccountInstanceID: []
       parameters:
         - name: studyKey
           in: path
